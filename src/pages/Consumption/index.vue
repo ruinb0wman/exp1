@@ -13,11 +13,16 @@ import {
 	useRewardPurchaseStats,
 	type PurchaseScope,
 } from "@/composables/useRewardPurchases";
+import { useRewardTemplates } from "@/composables/useRewards";
 import { formatLocalDate } from "@/libs/time";
 import PeriodSelector from "./components/PeriodSelector.vue";
 import SummaryCards from "./components/SummaryCards.vue";
-import RewardRecordGroups from "./components/RewardRecordGroups.vue";
-import { groupPurchasesByReward, REWARD_RECORD_SORTS, type RewardRecordSortKey } from "./lib";
+import CategoryRecordGroups from "./components/CategoryRecordGroups.vue";
+import {
+	groupPurchasesByCategory,
+	REWARD_RECORD_SORTS,
+	type RewardRecordSortKey,
+} from "./lib";
 
 /**
  * 消费统计页：月/年/自定义的消费积分、折合金额与兑换记录
@@ -54,9 +59,19 @@ const { stats, period, isLoading, error, refresh } = useRewardPurchaseStats({
 });
 const { remove } = useRewardPurchaseActions();
 
-/** 按奖品分组的兑换记录（含不计入消费统计的） */
-const groups = computed(() =>
-	stats.value ? groupPurchasesByReward(stats.value.purchases, sortBy.value) : [],
+/** 分类以奖品当前分类为准（改分类后历史跟着变），奖品已删除才回退到快照 */
+const { templates } = useRewardTemplates(() => user.value?.id);
+
+/** 按分类分组的兑换记录（组内再按奖品分组） */
+const categoryGroups = computed(() =>
+	stats.value
+		? groupPurchasesByCategory(
+				stats.value.purchases,
+				templates.value,
+				sortBy.value,
+				user.value?.rewardCategoryOrder,
+			)
+		: [],
 );
 
 const SORT_LABEL: Record<RewardRecordSortKey, string> = {
@@ -125,13 +140,18 @@ const rangeText = computed(() => {
 					<SummaryCards :stats="stats" />
 
 					<section>
-						<h2 class="text-text-primary font-bold mb-3">Records by reward</h2>
-						<RChipGroup
-							:options="REWARD_RECORD_SORTS.map((o) => ({ label: SORT_LABEL[o], value: o }))"
-							:model-value="sortBy"
-							@change="(v) => (sortBy = v as RewardRecordSortKey)"
+						<h2 class="text-text-primary font-bold mb-3">Records</h2>
+						<div class="mb-3">
+							<RChipGroup
+								:options="REWARD_RECORD_SORTS.map((o) => ({ label: SORT_LABEL[o], value: o }))"
+								:model-value="sortBy"
+								@change="(v) => (sortBy = v as RewardRecordSortKey)"
+							/>
+						</div>
+						<CategoryRecordGroups
+							:categories="categoryGroups"
+							@delete="handleDelete"
 						/>
-						<RewardRecordGroups :groups="groups" @delete="handleDelete" />
 					</section>
 				</div>
 			</template>

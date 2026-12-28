@@ -60,6 +60,8 @@ export interface RewardTemplate {
   userId: number;
   title: string;
   description?: string;
+  /** 分类（自由文本，空/缺省 = 未分类）；统计只认购买快照上的分类 */
+  category?: string;
   /** 单个商品所需积分；0 = 不花积分（如每日免费额度） */
   pointsCost: number;
   /**
@@ -90,6 +92,8 @@ export interface RewardTemplate {
 export interface RewardPurchaseSnapshot {
   templateId: string;
   title: string;
+  /** 购买那一刻的分类；事后改模板分类不回算历史统计 */
+  category?: string;
   icon: RewardIconName;
   iconColor?: RewardIconColor;
   pointsCost: number;

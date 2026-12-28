@@ -41,6 +41,12 @@ const emit = defineEmits<{
 					{{ props.template.title }}
 				</p>
 				<span
+					v-if="props.template.category"
+					class="shrink-0 rounded-full bg-primary/15 text-primary text-[10px] px-2 py-0.5"
+				>
+					{{ props.template.category }}
+				</span>
+				<span
 					v-if="!props.template.enabled"
 					class="shrink-0 rounded-full bg-text-muted/20 text-text-muted text-[10px] font-bold px-2 py-0.5"
 				>

@@ -5,6 +5,18 @@
  * 与历史分组都保留 —— 所以需要一个能列出停用奖品的地方，否则停用是单向操作。
  */
 
+import { normalizeCategory } from "@/libs/reward";
+
+/** 奖品模板里用过的分类（去重 + 字母序，未排序） */
+export function collectTemplateCategories(templates: { category?: string }[]): string[] {
+	const names = new Set<string>();
+	for (const template of templates) {
+		const category = normalizeCategory(template.category);
+		if (category) names.add(category);
+	}
+	return [...names].sort((a, b) => a.localeCompare(b));
+}
+
 /** 筛选维度：全部 / 已启用 / 已停用 */
 export const rewardFilters = ["All", "Enabled", "Disabled"] as const;
 export type RewardFilter = (typeof rewardFilters)[number];

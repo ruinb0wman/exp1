@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RewardPurchase } from '@/db/types';
 import { isCountedInConsumption } from '@/libs/reward';
-import { groupPurchasesByReward } from './lib';
+import { groupPurchasesByCategory, groupPurchasesByReward, UNCATEGORIZED_LABEL } from './lib';
 
 /** 造一条消费记录（快照用传入标题，便于测改名） */
 function makePurchase(overrides: Partial<RewardPurchase> & {
@@ -30,6 +30,102 @@ function makePurchase(overrides: Partial<RewardPurchase> & {
 		...rest,
 	};
 }
+
+describe('groupPurchasesByCategory', () => {
+	const withCategory = (category?: string) => ({
+		templateId: 'x',
+		title: 'X',
+		icon: 'Coffee' as const,
+		pointsCost: 100,
+		moneyCost: 10,
+		category,
+	});
+	/** 当前模板列表：分类以它为准 */
+	const templatesOf = (...pairs: Array<[string, string | undefined]>) =>
+		pairs.map(([id, category]) => ({ id, category }));
+
+	it('按当前模板分类分组（改分类后历史记录跟着变），组内再按奖品分组', () => {
+		const purchases = [
+			makePurchase({ templateId: 'a', title: 'Coffee', createdAt: '2026-09-14T05:00:00.000Z', quantity: 2, pointsSpent: 200, moneyAmount: 20 }),
+			makePurchase({ templateId: 'b', title: 'Cake', createdAt: '2026-09-13T05:00:00.000Z', moneyAmount: 30 }),
+			makePurchase({ templateId: 'c', title: 'Movie', createdAt: '2026-09-12T05:00:00.000Z', moneyAmount: 5 }),
+		];
+		// 老消费快照上没有分类，但模板现在已经分了类 → 仍按当前分类统计
+		const groups = groupPurchasesByCategory(
+			purchases,
+			templatesOf(['a', 'Food'], ['b', 'Food'], ['c', 'Fun']),
+		);
+
+		expect(groups.map((g) => g.label)).toEqual(['Food', 'Fun']);
+		const food = groups[0];
+		expect(food.count).toBe(2);
+		expect(food.quantity).toBe(3);
+		expect(food.pointsSpent).toBe(300);
+		expect(food.moneyAmount).toBe(50);
+		expect(food.groups.map((g) => g.templateId)).toEqual(['b', 'a']);
+
+		// 改模板分类 → 历史消费重新归类（没自定义顺序时按字母序）
+		const moved = groupPurchasesByCategory(purchases, templatesOf(['a', 'Drink'], ['b', 'Food'], ['c', 'Fun']));
+		expect(moved.map((g) => g.label)).toEqual(['Drink', 'Food', 'Fun']);
+	});
+
+	it('奖品已删除时回退到快照分类；都没分类则归为 Uncategorized 且排最后', () => {
+		const groups = groupPurchasesByCategory(
+			[
+				makePurchase({ templateId: 'gone', title: 'Old', createdAt: '2026-09-14T05:00:00.000Z', template: withCategory('Fun'), moneyAmount: 10 }),
+				makePurchase({ templateId: 'a', title: 'A', createdAt: '2026-09-13T05:00:00.000Z', moneyAmount: 1 }),
+				makePurchase({ templateId: 'b', title: 'B', createdAt: '2026-09-12T05:00:00.000Z', template: withCategory('  '), moneyAmount: 2 }),
+			],
+			templatesOf(['a', undefined], ['b', '  ']),
+		);
+
+		expect(groups.map((g) => g.label)).toEqual(['Fun', UNCATEGORIZED_LABEL]);
+		expect(groups[1].count).toBe(2);
+		expect(groups[1].moneyAmount).toBe(3);
+	});
+
+	it('分类组按用户自定义顺序排（未分类仍在最后），sortBy 只影响组内奖品排序', () => {
+		const purchases = [
+			makePurchase({ templateId: 'a', title: 'A', createdAt: '2026-09-14T05:00:00.000Z', pointsSpent: 1, moneyAmount: 999 }),
+			makePurchase({ templateId: 'b', title: 'B', createdAt: '2026-09-13T05:00:00.000Z', pointsSpent: 999, moneyAmount: 1 }),
+			makePurchase({ templateId: 'c', title: 'C', createdAt: '2026-09-12T05:00:00.000Z', pointsSpent: 500, moneyAmount: 2 }),
+		];
+		const templates = templatesOf(['a', 'Money'], ['b', 'Points'], ['c', 'Points']);
+
+		// 没给顺序：分类组按字母序，sortBy 不影响分类组顺序
+		expect(groupPurchasesByCategory(purchases, templates).map((g) => g.label)).toEqual(['Money', 'Points']);
+		expect(groupPurchasesByCategory(purchases, templates, 'points').map((g) => g.label)).toEqual(['Money', 'Points']);
+
+		// 给了顺序：分类组顺序固定；组内奖品仍由 sortBy 决定（money 口径下 C(¥2) 在 B(¥1) 前）
+		const ordered = groupPurchasesByCategory(purchases, templates, 'money', ['Points', 'Money']);
+		expect(ordered.map((g) => g.label)).toEqual(['Points', 'Money']);
+		expect(ordered[0].groups.map((g) => g.templateId)).toEqual(['c', 'b']);
+	});
+
+	it('分类组金额求和与奖品分组一致（只算计入统计的）', () => {
+		const purchases = [
+			makePurchase({ templateId: 'a', title: 'A', createdAt: '2026-09-14T05:00:00.000Z', moneyAmount: 12.34 }),
+			makePurchase({
+				templateId: 'b',
+				title: 'B',
+				createdAt: '2026-09-13T05:00:00.000Z',
+				template: { ...withCategory('Food'), countInConsumption: false },
+				moneyAmount: undefined,
+			}),
+		];
+		const templates = templatesOf(['a', 'Food'], ['b', 'Food']);
+
+		const byCategory = groupPurchasesByCategory(purchases, templates);
+		const byReward = groupPurchasesByReward(purchases);
+		expect(byCategory[0].moneyAmount).toBe(12.34);
+		expect(byCategory[0].uncountedCount).toBe(1);
+		expect(byCategory[0].moneyAmount).toBe(byReward.reduce((s, g) => s + g.moneyAmount, 0));
+	});
+
+	it('空输入返回空数组', () => {
+		expect(groupPurchasesByCategory([])).toEqual([]);
+	});
+});
 
 describe('groupPurchasesByReward', () => {
 	it('同一奖品的多条记录聚成一组，笔数/件数/积分累加', () => {

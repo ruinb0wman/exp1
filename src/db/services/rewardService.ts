@@ -9,7 +9,7 @@ import type {
 } from '../types';
 import { getUserCurrentDate } from '@/libs/time';
 import { generateUUID } from '@/libs/id';
-import { roundMoney, isValidMoneyCost, isCountedInConsumption, sortRewardTemplates, normalizePurchaseNote } from '@/libs/reward';
+import { roundMoney, isValidMoneyCost, isCountedInConsumption, sortRewardTemplates, normalizePurchaseNote, normalizeCategory } from '@/libs/reward';
 
 /** 单件金额归一化：非法值兜底为 0（不记金额） */
 function normalizeMoneyCost(moneyCost: number | undefined): number {
@@ -31,6 +31,7 @@ export async function createRewardTemplate(
 
 	const newTemplate: RewardTemplate = {
 		...template,
+		category: normalizeCategory(template.category),
 		moneyCost: normalizeMoneyCost(template.moneyCost),
 		countInConsumption: isCountedInConsumption(template.countInConsumption),
 		id: '' as string,
@@ -101,6 +102,8 @@ export async function updateRewardTemplate(
 
   const updateData = {
     ...updates,
+    // 显式 undefined 会删掉该字段（清空分类）
+    ...('category' in updates ? { category: normalizeCategory(updates.category) } : {}),
     ...(updates.moneyCost !== undefined
       ? { moneyCost: normalizeMoneyCost(updates.moneyCost) }
       : {}),
@@ -139,6 +142,8 @@ function toPurchaseSnapshot(template: RewardTemplate): RewardPurchaseSnapshot {
   return {
     templateId: template.id,
     title: template.title,
+    // 分类随购买冻结：事后改模板分类不回算历史统计
+    category: normalizeCategory(template.category),
     icon: template.icon,
     iconColor: template.iconColor,
     pointsCost: template.pointsCost,

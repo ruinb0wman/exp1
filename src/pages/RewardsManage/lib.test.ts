@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	collectTemplateCategories,
 	filterTemplatesByEnabled,
 	formatRewardSubtitle,
 	getRewardStats,
@@ -60,5 +61,19 @@ describe("formatRewardSubtitle", () => {
 				countInConsumption: false,
 			}),
 		).toBe("30 exp · not counted");
+	});
+});
+
+describe("collectTemplateCategories", () => {
+	it("去重排序并忽略空/空白分类", () => {
+		expect(
+			collectTemplateCategories([
+				{ category: "食" },
+				{ category: " 行 " },
+				{ category: "食" },
+				{ category: undefined },
+				{ category: "   " },
+			]),
+		).toEqual(["行", "食"].sort((a, b) => a.localeCompare(b)));
 	});
 });

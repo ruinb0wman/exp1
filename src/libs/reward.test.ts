@@ -7,6 +7,7 @@ import {
 	isValidMoneyCost,
 	MAX_PURCHASE_NOTE_LENGTH,
 	normalizePurchaseNote,
+	resolveCategoryOrder,
 	roundMoney,
 	sortRewardTemplates,
 } from './reward';
@@ -178,5 +179,19 @@ describe('normalizePurchaseNote', () => {
 	it('超长时截断到上限', () => {
 		const long = 'a'.repeat(MAX_PURCHASE_NOTE_LENGTH + 50);
 		expect(normalizePurchaseNote(long)).toHaveLength(MAX_PURCHASE_NOTE_LENGTH);
+	});
+});
+
+describe('resolveCategoryOrder', () => {
+	it('排序表里存在的分类按表排，没排过的按字母序追加', () => {
+		expect(resolveCategoryOrder(['食', '行', '住'], ['行', '住'])).toEqual(['行', '住', '食']);
+	});
+
+	it('排序表里的陈旧名字（已不存在的分类）被忽略', () => {
+		expect(resolveCategoryOrder(['食', '行'], ['旧分类', '行'])).toEqual(['行', '食']);
+	});
+
+	it('没有排序表时退化为字母序', () => {
+		expect(resolveCategoryOrder(['b', 'a'])).toEqual(['a', 'b']);
 	});
 });

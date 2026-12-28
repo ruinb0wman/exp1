@@ -26,7 +26,7 @@ const emit = defineEmits<{ rewardClick: [reward: StoreReward] }>();
 		<Package class="w-8 h-8" />
 	</REmptyState>
 
-	<div v-else class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(100px,1fr))]">
+	<div v-else class="grid gap-2 grid-cols-[repeat(auto-fill,minmax(72px,1fr))]">
 		<button
 			v-for="{ template, availableCount } in rewards"
 			:key="template.id"
@@ -40,23 +40,23 @@ const emit = defineEmits<{ rewardClick: [reward: StoreReward] }>();
 				<DynamicIcon
 					:name="template.icon"
 					:color="template.iconColor ?? '#f56565'"
-					class="w-16 h-16"
+					class="w-10 h-10"
 				/>
 			</div>
 			<div>
-				<p class="text-text-primary text-base font-medium truncate">
+				<p class="text-text-primary text-sm font-medium truncate">
 					{{ template.title }}
 				</p>
-				<div class="flex items-center gap-2">
-					<Sparkles class="w-3 h-3 text-primary" />
-					<p class="text-text-secondary text-sm">{{ template.pointsCost }} exp</p>
+				<div class="flex items-center gap-1.5">
+					<Sparkles class="w-3 h-3 text-primary shrink-0" />
+					<p class="text-text-secondary text-xs">{{ template.pointsCost }} exp</p>
 					<p v-if="isCountedInConsumption(template.countInConsumption)" class="text-green-400 text-xs">
 						{{ formatMoney(template.moneyCost) }}
 					</p>
 				</div>
 				<p
 					v-if="template.replenishmentMode !== 'none' && availableCount > 0"
-					class="text-text-muted text-xs mt-0.5"
+					class="text-text-muted text-[10px] mt-0.5"
 				>
 					{{ `${availableCount} left` }}
 				</p>

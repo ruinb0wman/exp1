@@ -59,6 +59,30 @@ export function normalizePurchaseNote(note?: string): string | undefined {
 }
 
 /**
+ * 归一化奖品分类：去首尾空白，空串一律 undefined（= 未分类）
+ */
+export function normalizeCategory(category?: string): string | undefined {
+  if (typeof category !== 'string') return undefined;
+  const trimmed = category.trim();
+  return trimmed || undefined;
+}
+
+/**
+ * 解析分类的展示顺序：先列用户排序表里仍然存在的分类，剩下的（新建、没排过的）按字母序追加
+ *
+ * 排序表里的陈旧名字（分类已改名或没人用）自然被忽略。
+ */
+export function resolveCategoryOrder(names: string[], order?: string[]): string[] {
+  const existing = new Set(names);
+  const ordered: string[] = [];
+  for (const name of order ?? []) {
+    if (existing.has(name) && !ordered.includes(name)) ordered.push(name);
+  }
+  const rest = [...existing].filter((name) => !ordered.includes(name)).sort((a, b) => a.localeCompare(b));
+  return [...ordered, ...rest];
+}
+
+/**
  * 金额展示：去掉多余的 0，如 ¥12 / ¥12.5 / ¥12.34
  */
 export function formatMoney(amount: number): string {

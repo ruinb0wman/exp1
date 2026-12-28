@@ -17,6 +17,8 @@ export interface User {
   name: string;
   totalPoints: number; // 总积分
   dayEndTime?: string; // 一天结束时间，"HH:mm" 格式，默认 "00:00"
+  /** 奖品分类的展示顺序（Store 侧栏与消费统计共用）；缺省/新分类排在末尾 */
+  rewardCategoryOrder?: string[];
   pomoSettings?: PomoSettings; // 番茄钟设置
 }
 

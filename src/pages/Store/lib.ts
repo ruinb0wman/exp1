@@ -1,9 +1,37 @@
 import type { RewardTemplate } from "@/db/types";
-import { roundMoney } from "@/libs/reward";
+import { normalizeCategory, resolveCategoryOrder, roundMoney } from "@/libs/reward";
 
 export interface StoreReward {
   template: RewardTemplate;
   availableCount: number;
+}
+
+/** 分类筛选的「全部」哨兵值（避开真实分类名） */
+export const ALL_CATEGORY = "__all__";
+
+/** 商店里已用过的分类（按用户自定义顺序；没排过的按字母序置后） */
+export function collectStoreCategories(rewards: StoreReward[], order?: string[]): string[] {
+  const names = new Set<string>();
+  for (const { template } of rewards) {
+    const category = normalizeCategory(template.category);
+    if (category) names.add(category);
+  }
+  return resolveCategoryOrder([...names], order);
+}
+
+/**
+ * 按分类筛选奖励
+ *
+ * `ALL_CATEGORY` = 全部；`''` = 未分类；其他值 = 该分类名。
+ */
+export function filterRewardsByCategory(
+  rewards: StoreReward[],
+  category: string
+): StoreReward[] {
+  if (category === ALL_CATEGORY) return rewards;
+  return rewards.filter(
+    ({ template }) => (normalizeCategory(template.category) ?? "") === category
+  );
 }
 
 /**

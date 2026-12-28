@@ -1,6 +1,6 @@
 import type { PurchaseScope } from '@/composables/useRewardPurchases';
-import type { RewardIconColor, RewardIconName, RewardPurchase } from '@/db/types';
-import { isCountedInConsumption, roundMoney } from '@/libs/reward';
+import type { RewardIconColor, RewardIconName, RewardPurchase, RewardTemplate } from '@/db/types';
+import { isCountedInConsumption, normalizeCategory, resolveCategoryOrder, roundMoney } from '@/libs/reward';
 import { formatLocalDate } from '@/libs/time';
 
 /** 消费统计周期：记账只需要月 / 年 / 自定义 */
@@ -142,6 +142,107 @@ export function groupPurchasesByReward(
 					b.lastAt.localeCompare(a.lastAt) ||
 					a.title.localeCompare(b.title),
 			)
+	);
+}
+
+/**
+ * 按分类分组的兑换记录：组内再按奖品分组
+ *
+ * 分类取奖品当前分类（改分类后历史跟着变）；奖品已删除时回退到购买快照上的分类；
+ * 都没有则归为未分类（`key === ''`），且永远排在最后。
+ */
+export interface RewardCategoryGroup {
+	/** 分组键：分类名，'' = 未分类 */
+	key: string;
+	/** 展示名（未分类时为 Uncategorized） */
+	label: string;
+	/** 组内奖品组（已按 sortBy 排好） */
+	groups: RewardRecordGroup[];
+	count: number;
+	quantity: number;
+	pointsSpent: number;
+	moneyAmount: number;
+	uncountedCount: number;
+	lastAt: string;
+}
+
+/** 未分类的展示名 */
+export const UNCATEGORIZED_LABEL = 'Uncategorized';
+
+/**
+ * 把兑换记录按分类分组，组内复用 groupPurchasesByReward
+ *
+ * 口径与消费统计一致：金额只算计入统计的记录，积分/笔数/件数含全部记录。
+ * 分类组之间的顺序由 `order`（用户的分类顺序表）决定，未分类永远最后；
+ * `sortBy` 只决定奖品子组内的排序口径（默认折合金额）。
+ */
+export function groupPurchasesByCategory(
+	purchases: RewardPurchase[],
+	templates: readonly Pick<RewardTemplate, 'id' | 'category'>[] = [],
+	sortBy: RewardRecordSortKey = 'money',
+	order: string[] = [],
+): RewardCategoryGroup[] {
+	const categoryByTemplate = new Map(
+		templates.map((t) => [t.id, normalizeCategory(t.category)]),
+	);
+	const bucketMap = new Map<string, RewardPurchase[]>();
+	for (const purchase of purchases) {
+		// 模板还在 → 用当前分类；模板已删除 → 用快照上的分类
+		const category = categoryByTemplate.has(purchase.templateId)
+			? categoryByTemplate.get(purchase.templateId)
+			: normalizeCategory(purchase.template.category);
+		const key = category ?? '';
+		const bucket = bucketMap.get(key);
+		if (bucket) bucket.push(purchase);
+		else bucketMap.set(key, [purchase]);
+	}
+
+	const groups: RewardCategoryGroup[] = [];
+	for (const [key, records] of bucketMap) {
+		const rewardGroups = groupPurchasesByReward(records, sortBy);
+		const group: RewardCategoryGroup = {
+			key,
+			label: key || UNCATEGORIZED_LABEL,
+			groups: rewardGroups,
+			count: 0,
+			quantity: 0,
+			pointsSpent: 0,
+			moneyAmount: 0,
+			uncountedCount: 0,
+			lastAt: '',
+		};
+		for (const sub of rewardGroups) {
+			group.count += sub.count;
+			group.quantity += sub.quantity;
+			group.pointsSpent += sub.pointsSpent;
+			group.moneyAmount += sub.moneyAmount;
+			group.uncountedCount += sub.uncountedCount;
+			if (sub.lastAt.localeCompare(group.lastAt) > 0) group.lastAt = sub.lastAt;
+		}
+		group.moneyAmount = roundMoney(group.moneyAmount);
+		groups.push(group);
+	}
+
+	const metricOf = (group: RewardCategoryGroup): number =>
+		sortBy === 'points' ? group.pointsSpent : group.moneyAmount;
+
+	// 分类组之间的顺序：用户自定义顺序优先（未分类永远最后）
+	const ordered = resolveCategoryOrder(
+		groups.filter((g) => g.key !== '').map((g) => g.key),
+		order,
+	);
+	const orderIndex = (group: RewardCategoryGroup) => {
+		if (group.key === '') return Number.MAX_SAFE_INTEGER;
+		const index = ordered.indexOf(group.key);
+		return index < 0 ? Number.MAX_SAFE_INTEGER - 1 : index;
+	};
+
+	return groups.sort(
+		(a, b) =>
+			orderIndex(a) - orderIndex(b) ||
+			metricOf(b) - metricOf(a) ||
+			b.lastAt.localeCompare(a.lastAt) ||
+			a.label.localeCompare(b.label),
 	);
 }
 

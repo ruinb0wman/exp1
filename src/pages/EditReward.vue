@@ -14,7 +14,11 @@ import type {
 import { REWARD_ICON_COLORS, REWARD_ICONS } from "@/db/types";
 import { isValidMoneyCost, formatMoney } from "@/libs/reward";
 import { toPlain } from "@/libs/plain";
-import { useRewardTemplate, useRewardTemplateActions } from "@/composables/useRewards";
+import {
+	useRewardTemplate,
+	useRewardTemplateActions,
+	useRewardTemplates,
+} from "@/composables/useRewards";
 import {
 	RChipGroup,
 	RInputNumber,
@@ -65,12 +69,22 @@ const {
 	isLoading: isSubmitting,
 } = useRewardTemplateActions();
 
+// 已用过的分类：点一下回填，避免手打错字把同一个分类拆成两个
+const { templates: allTemplates } = useRewardTemplates(() => user.value?.id);
+const usedCategories = computed(() =>
+	[...new Set(allTemplates.value.map((t) => t.category).filter(Boolean))].sort(
+		(a, b) => String(a).localeCompare(String(b)),
+	) as string[],
+);
+
 // 不用原生 alert()：Android WebView 会静默丢弃、Electron 里会阻塞渲染进程
 const alertDialog = useAlert();
 
 // Basic Info
 const title = ref("");
 const description = ref("");
+// 分类（自由文本，空 = 未分类）
+const category = ref("");
 const pointsCost = ref(100);
 // 单件折合金额（元）：与积分价互相独立，消费金额 = 单件金额 × 数量
 const moneyCost = ref(100);
@@ -99,6 +113,7 @@ watch(
 		if (!value) return;
 		title.value = value.title;
 		description.value = value.description ?? "";
+		category.value = value.category ?? "";
 		pointsCost.value = value.pointsCost;
 		moneyCost.value = value.moneyCost ?? 0;
 		countInConsumption.value = value.countInConsumption !== false;
@@ -147,6 +162,7 @@ async function handleSubmit() {
 		userId: user.value.id,
 		title: title.value,
 		description: description.value || undefined,
+		category: category.value || undefined,
 		pointsCost: pointsCost.value,
 		moneyCost: moneyCost.value,
 		countInConsumption: countInConsumption.value,
@@ -257,6 +273,30 @@ const moneyPreview = computed(() =>
 						class="flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-text-primary focus:outline-none focus:ring-2 focus:ring-primary border-transparent bg-surface-light h-14 placeholder:text-text-muted p-4 text-base font-normal leading-normal"
 					/>
 				</label>
+
+				<label class="flex flex-col flex-1">
+					<p class="text-text-primary text-base font-medium leading-normal pb-2">
+						Category (optional)
+					</p>
+					<input
+						v-model="category"
+						type="text"
+						placeholder="e.g., Food"
+						class="flex w-full min-w-0 flex-1 rounded-lg text-text-primary focus:outline-none focus:ring-2 focus:ring-primary border-transparent bg-surface-light h-14 placeholder:text-text-muted p-4 text-base font-normal leading-normal"
+					/>
+				</label>
+
+				<div v-if="usedCategories.length > 0" class="flex flex-wrap gap-2">
+					<button
+						v-for="name in usedCategories"
+						:key="name"
+						type="button"
+						class="rounded-full border border-border px-3 py-1 text-xs text-text-secondary hover:bg-surface-light"
+						@click="category = name"
+					>
+						{{ name }}
+					</button>
+				</div>
 
 				<label class="flex flex-col flex-1">
 					<p class="text-text-primary text-base font-medium leading-normal pb-2">

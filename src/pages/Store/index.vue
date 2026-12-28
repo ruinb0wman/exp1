@@ -17,7 +17,13 @@ import PointsCard from "./components/PointsCard.vue";
 import SearchBar from "./components/SearchBar.vue";
 import RewardsGrid from "./components/RewardsGrid.vue";
 import RewardDetailPopup from "./components/RewardDetailPopup.vue";
-import { filterRewardsBySearch, getMaxQuantity } from "./lib";
+import {
+	ALL_CATEGORY,
+	collectStoreCategories,
+	filterRewardsByCategory,
+	filterRewardsBySearch,
+	getMaxQuantity,
+} from "./lib";
 
 const router = useRouter();
 const userStore = useUserStore();
@@ -33,6 +39,8 @@ const {
 let isReplenishing = false;
 
 const searchQuery = ref("");
+/** 分类筛选：默认全部，最后一项是未分类 */
+const selectedCategory = ref(ALL_CATEGORY);
 const selectedReward = ref<StoreReward | null>(null);
 const isPopupOpen = ref(false);
 const redeemError = ref<string | null>(null);
@@ -41,9 +49,24 @@ const redeemNote = ref("");
 
 const { purchase, isLoading: isActionLoading } = useRewardPurchaseActions();
 
-// 搜索过滤
+// 分类筛选选项：All + 已分类 + 未分类（无未分类奖品时不显示）
+const categoryOptions = computed(() => {
+	const options = [
+		{ label: "All", value: ALL_CATEGORY },
+		...collectStoreCategories(rewards.value, user.value?.rewardCategoryOrder).map((c) => ({ label: c, value: c })),
+	];
+	if (rewards.value.some((r) => !r.template.category?.trim())) {
+		options.push({ label: "Uncategorized", value: "" });
+	}
+	return options;
+});
+
+// 搜索 + 分类过滤
 const filteredRewards = computed(() =>
-	filterRewardsBySearch(rewards.value, searchQuery.value),
+	filterRewardsBySearch(
+		filterRewardsByCategory(rewards.value, selectedCategory.value),
+		searchQuery.value,
+	),
 );
 
 // 计算最大可兑换数量
@@ -147,9 +170,9 @@ function goToEditReward() {
 </script>
 
 <template>
-	<div class="min-h-screen pb-24 bg-background">
-		<!-- Header -->
-		<div class="sticky top-0 z-10 bg-background">
+	<div class="h-full flex flex-col overflow-hidden bg-background">
+		<!-- Header（不随内容滚动） -->
+		<div class="shrink-0">
 			<Header title="Rewards Store">
 				<template #left>
 					<HeaderActionButton
@@ -191,13 +214,32 @@ function goToEditReward() {
 			</div>
 		</div>
 
-		<!-- Rewards Grid -->
-		<main class="p-4">
-			<RewardsGrid
-				:rewards="filteredRewards"
-				:is-loading="isLoading"
-				@reward-click="handleRewardClick"
-			/>
+		<!-- 左侧分类筛选（固定不滚动） + 右侧奖品网格（独立滚动） -->
+		<main class="store-main flex-1 min-h-0 px-4 flex gap-3">
+			<aside class="flex flex-col gap-2 w-11 shrink-0 overflow-y-auto">
+				<button
+					v-for="opt in categoryOptions"
+					:key="opt.value"
+					:title="opt.label"
+					class="w-full rounded-lg px-0.5 py-1.5 text-xs leading-tight text-center transition-colors"
+					:class="
+						selectedCategory === opt.value
+							? 'bg-primary text-white font-medium'
+							: 'bg-surface text-text-secondary hover:bg-surface-light'
+					"
+					@click="selectedCategory = opt.value"
+				>
+					<span class="block truncate">{{ opt.label }}</span>
+				</button>
+			</aside>
+
+			<div class="flex-1 min-w-0 overflow-y-auto">
+				<RewardsGrid
+					:rewards="filteredRewards"
+					:is-loading="isLoading"
+					@reward-click="handleRewardClick"
+				/>
+			</div>
 		</main>
 
 		<!-- Reward Detail Popup -->
@@ -240,3 +282,10 @@ function goToEditReward() {
 		</RModal>
 	</div>
 </template>
+
+<style scoped>
+/* 给固定的底部标签栏让位：--control-h(44) + 标签栏内边距/边框，与实测高度一致 */
+.store-main {
+	padding-bottom: calc(var(--control-h) + 1.5rem);
+}
+</style>

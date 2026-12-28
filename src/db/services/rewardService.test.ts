@@ -10,6 +10,7 @@ import {
   getRewardPurchaseCount,
   deleteRewardPurchase,
   createRewardTemplate,
+  updateRewardTemplate,
   getStoreRewardTemplates,
   toggleRewardTemplateEnabled,
 } from './rewardService';
@@ -609,6 +610,28 @@ describe('rewardService - 消费统计', () => {
     expect(stats.count).toBe(1);
     expect(stats.pointsSpent).toBe(100);
     expect(stats.moneyAmount).toBe(100);
+  });
+
+  it('快照口径：购买时冻结分类，事后改模板分类不回算历史', async () => {
+    await seedPoints(1000);
+    const templateId = await createRewardTemplate(template({ category: '  Food  ' }));
+    expect((await db.rewardTemplates.get(templateId))?.category).toBe('Food');
+
+    const firstId = await purchaseReward(templateId, USER_ID, 1);
+    await updateRewardTemplate(templateId, { category: 'Fun' });
+    const secondId = await purchaseReward(templateId, USER_ID, 1);
+
+    expect((await getRewardPurchaseById(firstId))?.template.category).toBe('Food');
+    expect((await getRewardPurchaseById(secondId))?.template.category).toBe('Fun');
+  });
+
+  it('空白分类归一化为未分类，编辑时清空会删掉字段', async () => {
+    const templateId = await createRewardTemplate(template({ category: '   ' }));
+    expect((await db.rewardTemplates.get(templateId))?.category).toBeUndefined();
+
+    await updateRewardTemplate(templateId, { category: 'Food' });
+    await updateRewardTemplate(templateId, { category: undefined });
+    expect((await db.rewardTemplates.get(templateId))?.category).toBeUndefined();
   });
 
   it('旧记录没有 countInConsumption 字段时视为计入统计', async () => {
