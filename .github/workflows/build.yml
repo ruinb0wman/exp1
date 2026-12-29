@@ -1,88 +1,122 @@
-name: Build Release
+name: Release APK
 
+# 推 v* tag 时打包并把 APK 挂到 GitHub Release；手动触发只出 artifact 不建 Release
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
   TAURI_SKIP_DEVSERVER_CHECK: true
+  NDK_VERSION: 27.2.12479018
 
 jobs:
   android:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: exp1
     steps:
-      - name: Checkout
+      - name: Checkout exp1
         uses: actions/checkout@v4
+        with:
+          path: exp1
+
+      # exp1 的 package.json 依赖 "file:../ui"，vite 也直连 ../ui/src，所以库要放在同级目录
+      - name: Checkout @ruinb0w/ui
+        uses: actions/checkout@v4
+        with:
+          repository: ruinb0wman/rui
+          path: ui
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Generate debug keystore
-        run: |
-          mkdir -p ~/.android
-          keytool -genkeypair -v -keystore ~/.android/debug.keystore \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass android -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US"
-
-      - name: Setup tauri CLI
-        run: bun add -g @tauri-apps/cli@2
 
       - name: Cache bun
         uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lockb') }}
+          key: ${{ runner.os }}-bun-${{ hashFiles('exp1/bun.lock', 'ui/bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
 
-      - name: Install frontend deps
-        run: bun install
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-      - name: Build Tauri Android
-        run: bun tauri android build
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "ndk;${NDK_VERSION}" "platforms;android-36" "build-tools;36.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: exp1/src-tauri -> target
+          key: android-aarch64
+
+      # 配了 ANDROID_KEYSTORE_BASE64 等 secrets 就用真签名（能覆盖安装/长期升级）；
+      # 没配就现场生成调试 keystore，签名和本地调试 key 不同，只能卸载重装
+      - name: Prepare signing keystore
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "EXP1_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "EXP1_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "EXP1_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "EXP1_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 未配置，用临时调试 keystore 签名"
+            mkdir -p ~/.android
+            keytool -genkeypair -keystore ~/.android/debug.keystore \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
-      - name: Upload Android artifacts
+      - name: Install frontend deps
+        run: |
+          bun install
+          (cd ../ui && bun install)
+
+      - name: Build APK (arm64-v8a)
+        run: bunx tauri android build --target aarch64 --apk
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
+            "out/exp1-${GITHUB_REF_NAME}-arm64-v8a.apk"
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: android-build
-          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
-          retention-days: 5
-
-  release:
-    needs: [android]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download Android artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: android-build
-          path: android
+          name: exp1-apk
+          path: exp1/out/*.apk
+          retention-days: 14
 
       - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
-          draft: false
-          prerelease: false
+          files: exp1/out/*.apk
           generate_release_notes: true
-          files: |
-            android/**/*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

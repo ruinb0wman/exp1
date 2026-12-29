@@ -29,10 +29,14 @@ android {
     }
     signingConfigs {
         create("release") {
-            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // CI 用 secrets 注入（见 .github/workflows/build.yml）；本地缺省仍是调试 keystore
+            storeFile = file(
+                System.getenv("EXP1_KEYSTORE_FILE")
+                    ?: (System.getProperty("user.home") + "/.android/debug.keystore")
+            )
+            storePassword = System.getenv("EXP1_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("EXP1_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("EXP1_KEY_PASSWORD") ?: "android"
         }
     }
 
