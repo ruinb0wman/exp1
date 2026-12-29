@@ -164,6 +164,40 @@ pub async fn notify_completion(app: &AppHandle, title: &str, body: &str) {
 	}
 }
 
+/// 把一段文本交给系统分享面板（保存到文件 / LocalSend / 其他 App）。
+/// 写文件在原生侧做（落 cacheDir，由 FileProvider 授权），Rust/JS 不用管路径与 fs 授权。
+pub async fn share_file(
+	app: &AppHandle,
+	file_name: String,
+	content: String,
+	mime: String,
+) -> Result<(), String> {
+	#[cfg(target_os = "android")]
+	{
+		#[derive(serde::Serialize)]
+		#[serde(rename_all = "camelCase")]
+		struct Args {
+			file_name: String,
+			content: String,
+			mime: String,
+		}
+
+		let Some(state) = app.try_state::<NativeHandle<tauri::Wry>>() else {
+			return Err("Native plugin not registered".into());
+		};
+		state
+			.plugin
+			.run_mobile_plugin_async::<()>("shareFile", Args { file_name, content, mime })
+			.await
+			.map_err(|e| format!("shareFile failed: {e}"))
+	}
+	#[cfg(not(target_os = "android"))]
+	{
+		let _ = (app, file_name, content, mime);
+		Err("Sharing is only supported on Android".into())
+	}
+}
+
 /// 设定「到点」精确闹钟。
 ///
 /// 这是**唯一**能保证灭屏/被系统冻结时也准点提醒的机制：部分定制 ROM（实测 OriginOS）

@@ -83,6 +83,17 @@ async fn take_pending_pomo_completion(
     Ok(pomo_native::take_pending_completion(&app).await)
 }
 
+/// 把一段文本交给系统分享面板（Android）：保存到文件、LocalSend、其他 App 都行
+#[tauri::command]
+async fn share_file(
+    app: tauri::AppHandle,
+    file_name: String,
+    content: String,
+    mime: String,
+) -> Result<(), String> {
+    pomo_native::share_file(&app, file_name, content, mime).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 创建共享计时器数据，供 PomoTimerManager 和 Android BackgroundService 共用
@@ -113,6 +124,7 @@ pub fn run() {
             stop_pomo_timer,
             get_pomo_timer_state,
             take_pending_pomo_completion,
+            share_file,
             llm::get_llm_settings,
             llm::set_llm_settings,
             llm::test_llm_connection,

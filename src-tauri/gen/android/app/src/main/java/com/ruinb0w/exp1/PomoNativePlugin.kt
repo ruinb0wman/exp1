@@ -3,8 +3,11 @@ package com.ruinb0w.exp1
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
 import android.os.Build
 import android.os.PowerManager
 import app.tauri.Logger
@@ -25,6 +28,13 @@ class AcquireWakeLockArgs {
 class NotifyCompletionArgs {
   var title: String = ""
   var body: String = ""
+}
+
+@InvokeArg
+class ShareFileArgs {
+  var fileName: String = ""
+  var content: String = ""
+  var mime: String = "application/octet-stream"
 }
 
 @InvokeArg
@@ -210,6 +220,35 @@ class PomoNativePlugin(private val activity: Activity) : Plugin(activity) {
       alarmManager().cancel(alarmOperation())
     }
     invoke.resolve(obj)
+  }
+
+  /**
+   * 把一段文本写成缓存文件，交给系统分享面板（保存到文件 / LocalSend / 其他 App 都行）。
+   * 文件落在 cacheDir，由 AndroidManifest 里声明的 FileProvider 授权接收方读取。
+   */
+  @Command
+  fun shareFile(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(ShareFileArgs::class.java)
+      val context = activity.applicationContext
+      val file = File(context.cacheDir, args.fileName)
+      file.writeText(args.content)
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+      val send = Intent(Intent.ACTION_SEND).apply {
+        type = args.mime
+        putExtra(Intent.EXTRA_STREAM, uri)
+        // 没有 ClipData 时部分 ROM 不会把读权限带给接收方
+        clipData = ClipData.newRawUri("", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.runOnUiThread {
+        activity.startActivity(Intent.createChooser(send, null))
+      }
+      invoke.resolve()
+    } catch (e: Exception) {
+      Logger.error(Logger.tags("PomoNative"), "shareFile failed", e)
+      invoke.reject("shareFile failed: ${e.message}")
+    }
   }
 
   @Command

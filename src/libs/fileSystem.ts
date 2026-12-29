@@ -1,5 +1,6 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { invoke } from "@tauri-apps/api/core";
 
 export interface SelectFileOptions {
   /** 接受的文件类型，如 ".json" */
@@ -197,6 +198,42 @@ async function tauriSaveFile(data: SaveFileData): Promise<boolean> {
 }
 
 /**
+ * 浏览器环境：分享文件（不支持分享时退回下载）
+ */
+async function browserShareFile(data: SaveFileData): Promise<boolean> {
+  const mimeType = data.mimeType || "application/octet-stream";
+  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    try {
+      const file = new File([data.content], data.filename, { type: mimeType });
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (error) {
+      // 用户取消分享不算失败
+      if (error instanceof Error && error.name === "AbortError") return false;
+      console.error("分享文件失败:", error);
+    }
+  }
+  return browserSaveFile(data);
+}
+
+/**
+ * Tauri 环境：分享文件（Android 系统分享面板，写文件与 FileProvider 授权在原生侧）
+ */
+async function tauriShareFile(data: SaveFileData): Promise<boolean> {
+  try {
+    await invoke("share_file", {
+      fileName: data.filename,
+      content: data.content,
+      mime: data.mimeType || "application/octet-stream",
+    });
+    return true;
+  } catch (error) {
+    console.error("Tauri 分享文件失败:", error);
+    return false;
+  }
+}
+
+/**
  * 文件系统兼容库
  *
  * 根据运行环境自动选择合适的实现：
@@ -226,6 +263,18 @@ export const fileSystem = {
       return tauriSaveFile(data);
     }
     return browserSaveFile(data);
+  },
+
+  /**
+   * 分享文件（系统分享面板：保存到文件 / LocalSend / 其他 App）
+   * @param data 要分享的文件数据
+   * @returns 是否成功
+   */
+  async shareFile(data: SaveFileData): Promise<boolean> {
+    if (isTauri()) {
+      return tauriShareFile(data);
+    }
+    return browserShareFile(data);
   },
 };
 

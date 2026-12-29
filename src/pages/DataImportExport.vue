@@ -6,6 +6,7 @@ import {
 	Download,
 	FileJson,
 	Loader2,
+	Share2,
 } from "@lucide/vue";
 import Header from "@/components/Header.vue";
 import { RModal } from "@ruinb0w/ui";
@@ -44,10 +45,8 @@ async function handleExport() {
 		exportSuccess.value = false;
 
 		const exportData = await exportAllData();
-		const jsonContent = JSON.stringify(exportData, null, 2);
-
-		const success = await fileSystem.saveFile({
-			content: jsonContent,
+		const success = await fileSystem.shareFile({
+			content: JSON.stringify(exportData),
 			filename: generateExportFilename(),
 			mimeType: "application/json",
 		});
@@ -157,16 +156,18 @@ function closeResultDialog() {
 						<p class="text-text-secondary text-sm mb-4">
 							Export all your tasks, rewards, and points history as a JSON file for backup or use on another device.
 						</p>
-						<button
-							:disabled="isExporting"
-							class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-white font-medium text-sm hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-							@click="handleExport"
-						>
-							<Loader2 v-if="isExporting" class="w-4 h-4 animate-spin" />
-							<CheckCircle v-else-if="exportSuccess" class="w-4 h-4" />
-							<FileJson v-else class="w-4 h-4" />
-							{{ isExporting ? "Exporting..." : exportSuccess ? "Export successful" : "Export to File" }}
-						</button>
+						<div class="flex flex-wrap items-center gap-2">
+							<button
+								:disabled="isExporting"
+								class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-white font-medium text-sm hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+								@click="handleExport"
+							>
+								<Loader2 v-if="isExporting" class="w-4 h-4 animate-spin" />
+								<CheckCircle v-else-if="exportSuccess" class="w-4 h-4" />
+								<Share2 v-else class="w-4 h-4" />
+								{{ isExporting ? "Exporting..." : exportSuccess ? "Exported" : "Share" }}
+							</button>
+						</div>
 					</div>
 				</div>
 			</div>
