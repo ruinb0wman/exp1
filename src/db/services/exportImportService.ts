@@ -91,21 +91,18 @@ function getAppVersion(): string {
 }
 
 /**
- * 格式化日期为文件名格式
+ * 格式化时间为文件名格式 yyyyMMddhhmm
  */
 function formatDateForFilename(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}${p(date.getHours())}${p(date.getMinutes())}`;
 }
 
 /**
- * 生成导出文件名
+ * 生成导出文件名，如 exp1-202612291658.json
  */
 export function generateExportFilename(): string {
-  const date = formatDateForFilename(new Date());
-  return `hello-tauri-backup-${date}.json`;
+  return `exp1-${formatDateForFilename(new Date())}.json`;
 }
 
 /**
